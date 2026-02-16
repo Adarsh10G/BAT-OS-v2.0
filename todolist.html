@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VIGILANTE OS | BAT OS</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;500;700&family=Bebas+Neue&display=swap" rel="stylesheet">
+    <style>
+        :root { --bat-yellow: #facc15; --bat-gold: #ca8a04; }
+        body {
+            background: radial-gradient(circle at center, rgba(0,0,0,0.4) 0%, rgba(0,0,0,0.9) 100%), 
+                        url('https://wallpaperaccess.com/full/1512415.jpg');
+            background-size: cover; background-position: center; background-attachment: fixed;
+            color: #fff; font-family: 'Space Grotesk', sans-serif; min-height: 100vh; overflow-x: hidden;
+        }
+
+        .bat-glass {
+            background: rgba(10, 10, 10, 0.6);
+            backdrop-filter: blur(25px) saturate(200%);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.9);
+        }
+
+        .bat-font { font-family: 'Bebas Neue', cursive; letter-spacing: 4px; }
+
+        .neon-border {
+            position: relative; transition: 0.3s;
+        }
+        .neon-border:hover {
+            border-color: var(--bat-yellow);
+            box-shadow: 0 0 15px rgba(250, 204, 21, 0.2);
+        }
+
+        .xp-glow {
+            filter: drop-shadow(0 0 8px var(--bat-yellow));
+            transition: width 0.8s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        /* Scanline Animation */
+        body::before {
+            content: " "; display: block; position: fixed; top: 0; left: 0; bottom: 0; right: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.1) 50%), 
+                        linear-gradient(90deg, rgba(255, 0, 0, 0.02), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.02));
+            z-index: 100; background-size: 100% 2px, 3px 100%; pointer-events: none;
+        }
+
+        @keyframes levelUp {
+            0% { transform: scale(0.8); opacity: 0; filter: blur(10px); }
+            50% { transform: scale(1.1); opacity: 1; filter: blur(0px); }
+            100% { transform: scale(1); opacity: 0; }
+        }
+        .level-up-overlay { animation: levelUp 2s forwards; }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div id="levelModal" class="fixed inset-0 z-[200] flex items-center justify-center pointer-events-none hidden">
+        <h1 class="text-8xl md:text-9xl bat-font text-yellow-500 level-up-overlay">LEVEL UP</h1>
+    </div>
+
+    <div class="max-w-4xl mx-auto space-y-6">
+        <div class="bat-glass rounded-3xl p-8 flex flex-col md:flex-row justify-between items-center gap-6">
+            <div class="text-center md:text-left">
+                <h1 class="text-6xl bat-font text-white mb-1">BAT-OS <span class="text-yellow-500">v2.0</span></h1>
+                <p id="quote" class="text-zinc-400 italic text-sm italic">"I'm whatever Gotham needs me to be."</p>
+            </div>
+            
+            <div class="flex items-center gap-8">
+                <div class="text-center">
+                    <span class="text-[10px] uppercase tracking-widest text-zinc-500 block mb-1">Status</span>
+                    <span id="rank-text" class="text-yellow-500 font-bold tracking-wider">STREET VIGILANTE</span>
+                </div>
+                <div class="relative">
+                    <svg class="w-20 h-20 transform -rotate-90">
+                        <circle cx="40" cy="40" r="35" stroke="currentColor" stroke-width="4" fill="transparent" class="text-white/5" />
+                        <circle id="xp-circle" cx="40" cy="40" r="35" stroke="currentColor" stroke-width="4" fill="transparent" 
+                            stroke-dasharray="219.9" stroke-dashoffset="219.9" class="text-yellow-500 xp-glow transition-all duration-1000" />
+                    </svg>
+                    <div id="level-display" class="absolute inset-0 flex items-center justify-center bat-font text-2xl">L1</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div class="bat-glass rounded-3xl p-6 space-y-4">
+                <h2 class="bat-font text-xl text-yellow-500 border-b border-white/10 pb-2">Mission Intel</h2>
+                <div class="space-y-3">
+                    <div class="flex justify-between text-xs uppercase tracking-tighter">
+                        <span class="text-zinc-500">Total Missions:</span>
+                        <span id="stat-total" class="text-white">0</span>
+                    </div>
+                    <div class="flex justify-between text-xs uppercase tracking-tighter">
+                        <span class="text-zinc-500">Cleared:</span>
+                        <span id="stat-cleared" class="text-green-500">0</span>
+                    </div>
+                    <div class="flex justify-between text-xs uppercase tracking-tighter">
+                        <span class="text-zinc-500">Efficiency:</span>
+                        <span id="stat-efficiency" class="text-yellow-500">0%</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="md:col-span-2 bat-glass rounded-3xl p-6">
+                <div class="flex gap-2 mb-8">
+                    <input type="text" id="taskInput" placeholder="New objective..." 
+                        class="flex-1 bg-black/40 border border-white/5 p-4 rounded-xl focus:outline-none focus:border-yellow-500 transition-all text-sm">
+                    <button onclick="addTask()" class="bg-yellow-500 hover:bg-yellow-400 text-black px-8 font-black rounded-xl transition-all active:scale-95 text-xs uppercase">
+                        Deploy
+                    </button>
+                </div>
+
+                <div id="taskList" class="space-y-3 max-h-[400px] overflow-y-auto pr-2 custom-scroll">
+                    </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let xp = parseInt(localStorage.getItem('onyx_xp')) || 0;
+        let level = parseInt(localStorage.getItem('onyx_level')) || 1;
+        let tasks = JSON.parse(localStorage.getItem('onyx_tasks')) || [];
+
+        const quotes = [
+            "\"I'm whatever Gotham needs me to be.\"",
+            "\"It's not who I am underneath, but what I do that defines me.\"",
+            "\"Everything's impossible until somebody does it.\"",
+            "\"The night is darkest just before the dawn.\""
+        ];
+
+        function save() {
+            localStorage.setItem('onyx_xp', xp);
+            localStorage.setItem('onyx_level', level);
+            localStorage.setItem('onyx_tasks', JSON.stringify(tasks));
+            render();
+        }
+
+        function addTask() {
+            const input = document.getElementById('taskInput');
+            if (!input.value.trim()) return;
+            tasks.push({ id: Date.now(), text: input.value, completed: false });
+            input.value = '';
+            save();
+        }
+
+        function toggleTask(id) {
+            tasks = tasks.map(t => {
+                if (t.id === id && !t.completed) {
+                    gainXP();
+                    return { ...t, completed: true };
+                }
+                return t;
+            });
+            save();
+        }
+
+        function deleteTask(id, e) {
+            e.stopPropagation();
+            tasks = tasks.filter(t => t.id !== id);
+            save();
+        }
+
+        function gainXP() {
+            xp += 35;
+            if (xp >= 100) {
+                level++;
+                xp = 0;
+                triggerLevelUp();
+            }
+        }
+
+        function triggerLevelUp() {
+            const modal = document.getElementById('levelModal');
+            modal.classList.remove('hidden');
+            setTimeout(() => modal.classList.add('hidden'), 2000);
+            document.getElementById('quote').innerText = quotes[Math.floor(Math.random() * quotes.length)];
+        }
+
+        function render() {
+            const list = document.getElementById('taskList');
+            list.innerHTML = '';
+            
+            tasks.forEach(t => {
+                const div = document.createElement('div');
+                div.className = `neon-border p-5 rounded-xl bat-glass flex justify-between items-center cursor-pointer transition-all ${t.completed ? 'opacity-30' : ''}`;
+                div.onclick = () => toggleTask(t.id);
+                div.innerHTML = `
+                    <div class="flex items-center gap-4 text-sm tracking-wide font-medium">
+                        <div class="w-2 h-2 rounded-full ${t.completed ? 'bg-yellow-500' : 'bg-zinc-700'}"></div>
+                        <span class="${t.completed ? 'line-through' : ''}">${t.text}</span>
+                    </div>
+                    <button onclick="deleteTask(${t.id}, event)" class="text-zinc-600 hover:text-red-500 font-bold text-xs uppercase tracking-widest">Abort</button>
+                `;
+                list.appendChild(div);
+            });
+
+            // Update Stats
+            const cleared = tasks.filter(t => t.completed).length;
+            document.getElementById('stat-total').innerText = tasks.length;
+            document.getElementById('stat-cleared').innerText = cleared;
+            document.getElementById('stat-efficiency').innerText = tasks.length ? Math.round((cleared/tasks.length)*100) + '%' : '0%';
+
+            // Update Circular XP
+            const circle = document.getElementById('xp-circle');
+            const offset = 219.9 - (xp / 100) * 219.9;
+            circle.style.strokeDashoffset = offset;
+            
+            document.getElementById('level-display').innerText = `L${level}`;
+            const ranks = ["Street Vigilante", "Gotham Guardian", "Dark Knight", "Justice Leader", "Gotham's Legend"];
+            document.getElementById('rank-text').innerText = ranks[Math.min(level - 1, ranks.length - 1)];
+        }
+
+        render();
+    </script>
+</body>
+</html>
