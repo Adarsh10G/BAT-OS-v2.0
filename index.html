@@ -4,213 +4,948 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>VIGILANTE OS | BAT OS</title>
+
+    <!-- ✅ Firebase MUST load first, before anything else -->
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;500;700&family=Bebas+Neue&display=swap" rel="stylesheet">
+
     <style>
         :root { --bat-yellow: #facc15; --bat-gold: #ca8a04; }
+        * { box-sizing: border-box; }
         body {
-            background: radial-gradient(circle at center, rgba(0,0,0,0.4) 0%, rgba(0,0,0,0.9) 100%), 
+            background: radial-gradient(circle at center, rgba(0,0,0,0.4) 0%, rgba(0,0,0,0.9) 100%),
                         url('https://wallpaperaccess.com/full/1512415.jpg');
             background-size: cover; background-position: center; background-attachment: fixed;
             color: #fff; font-family: 'Space Grotesk', sans-serif; min-height: 100vh; overflow-x: hidden;
         }
-
         .bat-glass {
-            background: rgba(10, 10, 10, 0.6);
+            background: rgba(10,10,10,0.65);
             backdrop-filter: blur(25px) saturate(200%);
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.9);
+            border: 1px solid rgba(255,255,255,0.08);
+            box-shadow: 0 25px 50px -12px rgba(0,0,0,0.9);
         }
-
         .bat-font { font-family: 'Bebas Neue', cursive; letter-spacing: 4px; }
-
-        .neon-border {
-            position: relative; transition: 0.3s;
-        }
-        .neon-border:hover {
-            border-color: var(--bat-yellow);
-            box-shadow: 0 0 15px rgba(250, 204, 21, 0.2);
-        }
-
-        .xp-glow {
-            filter: drop-shadow(0 0 8px var(--bat-yellow));
-            transition: width 0.8s cubic-bezier(0.34, 1.56, 0.64, 1);
-        }
-
-        /* Scanline Animation */
+        .neon-border { transition: 0.3s; }
+        .neon-border:hover { border-color: var(--bat-yellow); box-shadow: 0 0 15px rgba(250,204,21,0.2); }
+        .xp-glow { filter: drop-shadow(0 0 8px var(--bat-yellow)); transition: stroke-dashoffset 0.8s cubic-bezier(0.34,1.56,0.64,1); }
         body::before {
-            content: " "; display: block; position: fixed; top: 0; left: 0; bottom: 0; right: 0;
-            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.1) 50%), 
-                        linear-gradient(90deg, rgba(255, 0, 0, 0.02), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.02));
-            z-index: 100; background-size: 100% 2px, 3px 100%; pointer-events: none;
+            content:" "; display:block; position:fixed; inset:0;
+            background: linear-gradient(rgba(18,16,16,0) 50%,rgba(0,0,0,0.1) 50%),
+                        linear-gradient(90deg,rgba(255,0,0,0.02),rgba(0,255,0,0.01),rgba(0,0,255,0.02));
+            z-index:100; background-size:100% 2px,3px 100%; pointer-events:none;
         }
 
-        @keyframes levelUp {
-            0% { transform: scale(0.8); opacity: 0; filter: blur(10px); }
-            50% { transform: scale(1.1); opacity: 1; filter: blur(0px); }
-            100% { transform: scale(1); opacity: 0; }
+        /* AUTH */
+        .auth-overlay {
+            position:fixed; inset:0; z-index:500;
+            background:rgba(0,0,0,0.85); backdrop-filter:blur(8px);
+            display:flex; align-items:center; justify-content:center;
+            opacity:0; pointer-events:none; transition:opacity 0.4s ease;
         }
-        .level-up-overlay { animation: levelUp 2s forwards; }
+        .auth-overlay.active { opacity:1; pointer-events:all; }
+        .auth-panel {
+            width:420px; max-width:95vw;
+            background:rgba(8,8,8,0.97);
+            border:1px solid rgba(250,204,21,0.2);
+            border-radius:24px; padding:40px; position:relative;
+            transform:translateY(40px) scale(0.95);
+            transition:transform 0.4s cubic-bezier(0.34,1.56,0.64,1), opacity 0.4s ease;
+            opacity:0;
+            box-shadow:0 0 80px rgba(250,204,21,0.08),0 40px 80px rgba(0,0,0,0.8);
+        }
+        .auth-overlay.active .auth-panel { transform:translateY(0) scale(1); opacity:1; }
+        .auth-input {
+            width:100%; background:rgba(255,255,255,0.04);
+            border:1px solid rgba(255,255,255,0.08);
+            color:white; padding:14px 16px; border-radius:12px;
+            font-family:'Space Grotesk',sans-serif; font-size:14px;
+            outline:none; transition:border-color 0.3s,box-shadow 0.3s;
+        }
+        .auth-input:focus { border-color:var(--bat-yellow); box-shadow:0 0 0 3px rgba(250,204,21,0.1); }
+        .auth-input::placeholder { color:#555; }
+        .auth-btn {
+            width:100%; background:var(--bat-yellow); color:#000;
+            font-family:'Bebas Neue',cursive; letter-spacing:3px; font-size:18px;
+            border:none; border-radius:12px; padding:14px;
+            cursor:pointer; transition:all 0.2s; position:relative; overflow:hidden;
+        }
+        .auth-btn:hover { background:#fde047; transform:translateY(-1px); box-shadow:0 8px 24px rgba(250,204,21,0.3); }
+        .auth-btn:disabled { opacity:0.5; cursor:not-allowed; transform:none; }
+        .tab-btn { background:none; border:none; color:#555; cursor:pointer; font-family:'Space Grotesk',sans-serif; font-size:14px; padding:8px 16px; border-radius:8px; transition:all 0.2s; }
+        .tab-btn.active { color:var(--bat-yellow); background:rgba(250,204,21,0.1); }
+        .auth-error { color:#ef4444; font-size:12px; text-align:center; padding:8px 12px; background:rgba(239,68,68,0.1); border-radius:8px; border:1px solid rgba(239,68,68,0.2); }
+        .google-btn {
+            width:100%; background:rgba(255,255,255,0.05); color:#ccc;
+            border:1px solid rgba(255,255,255,0.1); border-radius:12px; padding:12px;
+            cursor:pointer; font-family:'Space Grotesk',sans-serif; font-size:13px; font-weight:600;
+            transition:all 0.2s; display:flex; align-items:center; justify-content:center; gap:8px;
+        }
+        .google-btn:hover { background:rgba(255,255,255,0.1); border-color:rgba(255,255,255,0.2); color:#fff; }
+
+        /* TOP BUTTONS */
+        .auth-trigger-btn {
+            background:rgba(250,204,21,0.1); border:1px solid rgba(250,204,21,0.3);
+            color:var(--bat-yellow); padding:8px 20px; border-radius:50px;
+            font-family:'Space Grotesk',sans-serif; font-size:12px; font-weight:700;
+            letter-spacing:2px; text-transform:uppercase; cursor:pointer; transition:all 0.3s;
+        }
+        .auth-trigger-btn:hover { background:var(--bat-yellow); color:#000; box-shadow:0 0 20px rgba(250,204,21,0.4); }
+
+        /* AVATAR */
+        .avatar-wrap { position:relative; }
+        .avatar-btn {
+            width:40px; height:40px; border-radius:50%;
+            background:linear-gradient(135deg,var(--bat-yellow),var(--bat-gold));
+            border:2px solid var(--bat-yellow); color:#000; font-weight:900; font-size:16px;
+            display:flex; align-items:center; justify-content:center;
+            cursor:pointer; transition:all 0.3s; box-shadow:0 0 20px rgba(250,204,21,0.4);
+        }
+        .avatar-btn:hover { transform:scale(1.1); }
+        .avatar-dropdown {
+            position:absolute; right:0; top:52px;
+            background:rgba(8,8,8,0.98); border:1px solid rgba(250,204,21,0.2);
+            border-radius:16px; padding:8px; min-width:210px; z-index:300;
+            transform:translateY(-10px) scale(0.95); opacity:0; pointer-events:none;
+            transition:all 0.2s cubic-bezier(0.34,1.56,0.64,1);
+            box-shadow:0 20px 40px rgba(0,0,0,0.8);
+        }
+        .avatar-dropdown.open { transform:translateY(0) scale(1); opacity:1; pointer-events:all; }
+        .dropdown-item { padding:10px 14px; border-radius:10px; cursor:pointer; font-size:13px; color:#aaa; transition:all 0.2s; display:flex; align-items:center; gap:10px; }
+        .dropdown-item:hover { background:rgba(255,255,255,0.05); color:white; }
+        .dropdown-item.danger:hover { background:rgba(239,68,68,0.1); color:#ef4444; }
+
+        /* TOAST */
+        .toast {
+            position:fixed; bottom:32px; right:32px; z-index:9999;
+            background:rgba(10,10,10,0.95); border:1px solid rgba(250,204,21,0.3);
+            border-radius:14px; padding:14px 20px;
+            display:flex; align-items:center; gap:12px;
+            transform:translateY(80px); opacity:0;
+            transition:all 0.4s cubic-bezier(0.34,1.56,0.64,1);
+            box-shadow:0 10px 30px rgba(0,0,0,0.8); font-size:14px; max-width:320px;
+        }
+        .toast.show { transform:translateY(0); opacity:1; }
+
+        /* LOADING */
+        #loadingScreen {
+            position:fixed; inset:0; z-index:1000;
+            background:#000; display:flex; flex-direction:column;
+            align-items:center; justify-content:center; gap:16px;
+            transition:opacity 0.5s ease;
+        }
+        #loadingScreen.fade { opacity:0; pointer-events:none; }
+        .bat-loader { width:48px; height:48px; border:3px solid rgba(250,204,21,0.2); border-top-color:var(--bat-yellow); border-radius:50%; animation:spin 0.8s linear infinite; }
+        @keyframes spin { to { transform:rotate(360deg); } }
+
+        /* LEVEL UP */
+        @keyframes levelUp { 0%{transform:scale(0.8);opacity:0;filter:blur(10px);}50%{transform:scale(1.1);opacity:1;filter:blur(0);}100%{transform:scale(1);opacity:0;} }
+        .level-up-overlay { animation:levelUp 2s forwards; }
+
+        /* BADGES */
+        .priority-badge { font-size:9px; padding:2px 8px; border-radius:20px; font-weight:700; letter-spacing:1px; text-transform:uppercase; }
+        .priority-high { background:rgba(239,68,68,0.15); color:#ef4444; border:1px solid rgba(239,68,68,0.3); }
+        .priority-med  { background:rgba(250,204,21,0.15); color:#facc15; border:1px solid rgba(250,204,21,0.3); }
+        .priority-low  { background:rgba(34,197,94,0.15);  color:#22c55e; border:1px solid rgba(34,197,94,0.3); }
+        .cat-badge { font-size:9px; padding:2px 8px; border-radius:20px; font-weight:700; letter-spacing:1px; text-transform:uppercase; background:rgba(255,255,255,0.06); color:#777; border:1px solid rgba(255,255,255,0.08); }
+
+        /* FILTERS */
+        .search-input { background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); color:white; padding:10px 14px; border-radius:10px; font-family:'Space Grotesk',sans-serif; font-size:13px; outline:none; width:100%; transition:all 0.3s; }
+        .search-input:focus { border-color:rgba(250,204,21,0.5); }
+        .search-input::placeholder { color:#444; }
+        .filter-pill { font-size:11px; padding:5px 14px; border-radius:50px; border:1px solid rgba(255,255,255,0.1); background:transparent; color:#666; cursor:pointer; transition:all 0.2s; font-family:'Space Grotesk',sans-serif; font-weight:600; letter-spacing:1px; text-transform:uppercase; }
+        .filter-pill.active,.filter-pill:hover { border-color:var(--bat-yellow); color:var(--bat-yellow); background:rgba(250,204,21,0.08); }
+
+        /* ACHIEVEMENTS */
+        .achievement { background:rgba(250,204,21,0.05); border:1px solid rgba(250,204,21,0.15); border-radius:12px; padding:10px 14px; display:flex; align-items:center; gap:10px; transition:all 0.3s; }
+        .achievement.locked { opacity:0.35; filter:grayscale(1); }
+        .achievement:hover:not(.locked) { background:rgba(250,204,21,0.1); }
+
+        /* HEATMAP */
+        .heatmap-cell { width:12px; height:12px; border-radius:3px; background:rgba(255,255,255,0.05); }
+        .heatmap-cell[data-count="1"] { background:rgba(250,204,21,0.2); }
+        .heatmap-cell[data-count="2"] { background:rgba(250,204,21,0.5); }
+        .heatmap-cell[data-count="3"] { background:rgba(250,204,21,0.8); }
+        .heatmap-cell[data-count="4"] { background:rgba(250,204,21,1.0); }
+
+        /* PROGRESS */
+        .prog-bar { height:4px; border-radius:99px; background:rgba(255,255,255,0.06); overflow:hidden; }
+        .prog-fill { height:100%; border-radius:99px; background:linear-gradient(90deg,var(--bat-gold),var(--bat-yellow)); transition:width 0.8s cubic-bezier(0.34,1.56,0.64,1); box-shadow:0 0 8px rgba(250,204,21,0.5); }
+
+        @keyframes slideIn { from{opacity:0;transform:translateX(-20px);}to{opacity:1;transform:translateX(0);} }
+        .task-item { animation:slideIn 0.3s ease; }
+        @keyframes glow-pulse { 0%,100%{box-shadow:0 0 10px rgba(250,204,21,0.2);}50%{box-shadow:0 0 30px rgba(250,204,21,0.5);} }
+        .glow-pulse { animation:glow-pulse 3s ease infinite; }
+        @keyframes shake { 0%,100%{transform:translateX(0);}20%{transform:translateX(-6px);}40%{transform:translateX(6px);}60%{transform:translateX(-4px);}80%{transform:translateX(4px);} }
+        .shake { animation:shake 0.4s ease; }
+
+        ::-webkit-scrollbar { width:4px; }
+        ::-webkit-scrollbar-track { background:transparent; }
+        ::-webkit-scrollbar-thumb { background:rgba(250,204,21,0.3); border-radius:4px; }
+        select.auth-input option { background:#111; }
     </style>
 </head>
 <body class="p-4 md:p-8">
 
-    <div id="levelModal" class="fixed inset-0 z-[200] flex items-center justify-center pointer-events-none hidden">
-        <h1 class="text-8xl md:text-9xl bat-font text-yellow-500 level-up-overlay">LEVEL UP</h1>
-    </div>
+<!-- LOADING -->
+<div id="loadingScreen">
+    <div class="bat-font text-5xl text-yellow-500">BAT-OS</div>
+    <div class="bat-loader"></div>
+    <p class="text-zinc-600 text-sm tracking-widest uppercase">Initializing Gotham Network...</p>
+</div>
 
-    <div class="max-w-4xl mx-auto space-y-6">
-        <div class="bat-glass rounded-3xl p-8 flex flex-col md:flex-row justify-between items-center gap-6">
-            <div class="text-center md:text-left">
-                <h1 class="text-6xl bat-font text-white mb-1">BAT-OS <span class="text-yellow-500">v2.0</span></h1>
-                <p id="quote" class="text-zinc-400 italic text-sm italic">"I'm whatever Gotham needs me to be."</p>
+<!-- LEVEL UP -->
+<div id="levelModal" class="fixed inset-0 z-[600] flex items-center justify-center pointer-events-none hidden">
+    <div class="text-center">
+        <h1 class="text-8xl md:text-9xl bat-font text-yellow-500 level-up-overlay">LEVEL UP</h1>
+        <p id="levelUpRank" class="text-yellow-300 text-xl mt-2 level-up-overlay bat-font" style="animation-delay:0.1s"></p>
+    </div>
+</div>
+
+<!-- AUTH OVERLAY -->
+<div id="authOverlay" class="auth-overlay">
+    <div class="auth-panel">
+        <div class="flex gap-2 mb-8">
+            <button class="tab-btn active" id="loginTab"  onclick="switchTab('login')">Login</button>
+            <button class="tab-btn"        id="signupTab" onclick="switchTab('signup')">Sign Up</button>
+        </div>
+
+        <!-- Login -->
+        <div id="loginForm">
+            <div class="text-center mb-6">
+                <div class="bat-font text-4xl text-yellow-500 mb-1">GOTHAM ACCESS</div>
+                <p class="text-zinc-600 text-xs">Restricted to known vigilantes</p>
             </div>
-            
-            <div class="flex items-center gap-8">
-                <div class="text-center">
-                    <span class="text-[10px] uppercase tracking-widest text-zinc-500 block mb-1">Status</span>
-                    <span id="rank-text" class="text-yellow-500 font-bold tracking-wider">STREET VIGILANTE</span>
+            <div class="space-y-3">
+                <input class="auth-input" id="loginEmail" type="email"    placeholder="operative@gotham.com">
+                <input class="auth-input" id="loginPass"  type="password" placeholder="••••••••"
+                    onkeydown="if(event.key==='Enter') handleLogin()">
+                <div id="loginError" class="auth-error hidden"></div>
+                <button class="auth-btn" id="loginBtn" onclick="handleLogin()">INITIATE SEQUENCE</button>
+                <div class="flex items-center gap-3">
+                    <div class="flex-1 h-px bg-white/10"></div>
+                    <span class="text-zinc-600 text-xs">or</span>
+                    <div class="flex-1 h-px bg-white/10"></div>
                 </div>
-                <div class="relative">
-                    <svg class="w-20 h-20 transform -rotate-90">
-                        <circle cx="40" cy="40" r="35" stroke="currentColor" stroke-width="4" fill="transparent" class="text-white/5" />
-                        <circle id="xp-circle" cx="40" cy="40" r="35" stroke="currentColor" stroke-width="4" fill="transparent" 
-                            stroke-dasharray="219.9" stroke-dashoffset="219.9" class="text-yellow-500 xp-glow transition-all duration-1000" />
-                    </svg>
-                    <div id="level-display" class="absolute inset-0 flex items-center justify-center bat-font text-2xl">L1</div>
-                </div>
+                <button class="google-btn" onclick="handleGoogleLogin()">
+                    <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.1 29.3 35 24 35c-6.1 0-11-4.9-11-11s4.9-11 11-11c2.8 0 5.3 1 7.2 2.7l5.7-5.7C33.5 7.1 29 5 24 5 12.9 5 4 13.9 4 25s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.7-.4-3.9z"/><path fill="#FF3D00" d="M6.3 15.2l6.6 4.8C14.7 16.1 19 13 24 13c2.8 0 5.3 1 7.2 2.7l5.7-5.7C33.5 7.1 29 5 24 5 16.3 5 9.7 9.2 6.3 15.2z"/><path fill="#4CAF50" d="M24 45c4.9 0 9.3-1.9 12.7-4.9l-5.9-5c-1.8 1.4-4.1 2.2-6.8 2.2-5.2 0-9.6-3.5-11.2-8.3l-6.5 5C9.4 40.7 16.2 45 24 45z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.3-2.3 4.2-4.3 5.5l5.9 5c-.4.4 6.1-4.4 6.1-13.5 0-1.3-.1-2.7-.4-3.9z"/></svg>
+                    Continue with Google
+                </button>
             </div>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <!-- Signup -->
+        <div id="signupForm" class="hidden">
+            <div class="text-center mb-6">
+                <div class="bat-font text-4xl text-yellow-500 mb-1">JOIN THE CAUSE</div>
+                <p class="text-zinc-600 text-xs">Become Gotham's next guardian</p>
+            </div>
+            <div class="space-y-3">
+                <input class="auth-input" id="signupName"  type="text"     placeholder="Operative codename">
+                <input class="auth-input" id="signupEmail" type="email"    placeholder="operative@gotham.com">
+                <input class="auth-input" id="signupPass"  type="password" placeholder="Set passcode (min 6 chars)"
+                    onkeydown="if(event.key==='Enter') handleSignup()">
+                <div id="signupError" class="auth-error hidden"></div>
+                <button class="auth-btn" id="signupBtn" onclick="handleSignup()">BECOME VIGILANTE</button>
+                <div class="flex items-center gap-3">
+                    <div class="flex-1 h-px bg-white/10"></div>
+                    <span class="text-zinc-600 text-xs">or</span>
+                    <div class="flex-1 h-px bg-white/10"></div>
+                </div>
+                <button class="google-btn" onclick="handleGoogleLogin()">
+                    <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.1 29.3 35 24 35c-6.1 0-11-4.9-11-11s4.9-11 11-11c2.8 0 5.3 1 7.2 2.7l5.7-5.7C33.5 7.1 29 5 24 5 12.9 5 4 13.9 4 25s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.7-.4-3.9z"/><path fill="#FF3D00" d="M6.3 15.2l6.6 4.8C14.7 16.1 19 13 24 13c2.8 0 5.3 1 7.2 2.7l5.7-5.7C33.5 7.1 29 5 24 5 16.3 5 9.7 9.2 6.3 15.2z"/><path fill="#4CAF50" d="M24 45c4.9 0 9.3-1.9 12.7-4.9l-5.9-5c-1.8 1.4-4.1 2.2-6.8 2.2-5.2 0-9.6-3.5-11.2-8.3l-6.5 5C9.4 40.7 16.2 45 24 45z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.3-2.3 4.2-4.3 5.5l5.9 5c-.4.4 6.1-4.4 6.1-13.5 0-1.3-.1-2.7-.4-3.9z"/></svg>
+                    Continue with Google
+                </button>
+            </div>
+        </div>
+
+        <button onclick="closeAuth()" class="absolute top-4 right-4 text-zinc-600 hover:text-white text-xl font-bold transition-colors">✕</button>
+    </div>
+</div>
+
+<!-- TOAST -->
+<div id="toast" class="toast">
+    <span id="toastIcon" class="text-xl flex-shrink-0"></span>
+    <span id="toastMsg"  class="text-sm"></span>
+</div>
+
+<!-- APP -->
+<div class="max-w-5xl mx-auto space-y-6">
+
+    <!-- TOP BAR -->
+    <div class="flex justify-between items-center min-h-[48px]">
+        <div></div>
+        <div id="authBtns" class="flex items-center gap-3">
+            <button class="auth-trigger-btn" onclick="openAuth('login')">Log In</button>
+            <button class="auth-trigger-btn" onclick="openAuth('signup')"
+                style="background:var(--bat-yellow);color:#000;border-color:var(--bat-yellow)">Sign Up</button>
+        </div>
+        <div id="userBadge" class="hidden avatar-wrap">
+            <div class="flex items-center gap-3">
+                <div class="text-right hidden md:block">
+                    <div id="badgeName" class="text-sm font-bold text-yellow-400"></div>
+                    <div id="badgeRank" class="text-xs text-zinc-500"></div>
+                </div>
+                <div class="avatar-btn" id="avatarBtn" onclick="toggleDropdown()"></div>
+            </div>
+            <div class="avatar-dropdown" id="avatarDropdown">
+                <div class="px-3 py-2 mb-1 border-b border-white/5">
+                    <div id="ddName"  class="text-sm font-bold text-white"></div>
+                    <div id="ddEmail" class="text-xs text-zinc-500 truncate max-w-[180px]"></div>
+                </div>
+                <div class="dropdown-item danger" onclick="handleLogout()">⚡ Logout</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- HERO -->
+    <div class="bat-glass rounded-3xl p-8 flex flex-col md:flex-row justify-between items-center gap-6 glow-pulse">
+        <div class="text-center md:text-left">
+            <h1 class="text-6xl bat-font text-white mb-1">BAT-OS <span class="text-yellow-500">v2.0</span></h1>
+            <p id="quote" class="text-zinc-400 italic text-sm">"I'm whatever Gotham needs me to be."</p>
+            <div class="flex items-center gap-4 mt-3">
+                <div class="flex items-center gap-2 text-xs text-zinc-600">
+                    <span id="streakCount" class="text-yellow-500 font-bold">0</span>
+                    <span>🔥 day streak</span>
+                </div>
+                <div class="flex items-center gap-2 text-xs text-zinc-600">
+                    <span id="totalXPDisplay" class="text-yellow-500 font-bold">0</span>
+                    <span>total XP</span>
+                </div>
+            </div>
+        </div>
+        <div class="flex items-center gap-8">
+            <div class="text-center">
+                <span class="text-[10px] uppercase tracking-widest text-zinc-500 block mb-1">Status</span>
+                <span id="rank-text" class="text-yellow-500 font-bold tracking-wider text-sm">STREET VIGILANTE</span>
+                <div class="prog-bar mt-2 w-28"><div id="xpBar" class="prog-fill" style="width:0%"></div></div>
+                <div class="text-[10px] text-zinc-600 mt-1"><span id="xpNum">0</span>/100 XP</div>
+            </div>
+            <div class="relative">
+                <svg class="w-20 h-20 transform -rotate-90">
+                    <circle cx="40" cy="40" r="35" stroke="currentColor" stroke-width="4" fill="transparent" class="text-white/5"/>
+                    <circle id="xp-circle" cx="40" cy="40" r="35" stroke="currentColor" stroke-width="4" fill="transparent"
+                        stroke-dasharray="219.9" stroke-dashoffset="219.9" class="text-yellow-500 xp-glow"/>
+                </svg>
+                <div id="level-display" class="absolute inset-0 flex items-center justify-center bat-font text-2xl">L1</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- GRID -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+
+        <!-- LEFT -->
+        <div class="space-y-6">
             <div class="bat-glass rounded-3xl p-6 space-y-4">
                 <h2 class="bat-font text-xl text-yellow-500 border-b border-white/10 pb-2">Mission Intel</h2>
                 <div class="space-y-3">
-                    <div class="flex justify-between text-xs uppercase tracking-tighter">
-                        <span class="text-zinc-500">Total Missions:</span>
-                        <span id="stat-total" class="text-white">0</span>
-                    </div>
-                    <div class="flex justify-between text-xs uppercase tracking-tighter">
-                        <span class="text-zinc-500">Cleared:</span>
-                        <span id="stat-cleared" class="text-green-500">0</span>
-                    </div>
-                    <div class="flex justify-between text-xs uppercase tracking-tighter">
-                        <span class="text-zinc-500">Efficiency:</span>
-                        <span id="stat-efficiency" class="text-yellow-500">0%</span>
-                    </div>
+                    <div class="flex justify-between text-xs uppercase tracking-tighter"><span class="text-zinc-500">Total:</span><span id="stat-total" class="text-white font-bold">0</span></div>
+                    <div class="flex justify-between text-xs uppercase tracking-tighter"><span class="text-zinc-500">Cleared:</span><span id="stat-cleared" class="text-green-500 font-bold">0</span></div>
+                    <div class="flex justify-between text-xs uppercase tracking-tighter"><span class="text-zinc-500">Pending:</span><span id="stat-pending" class="text-zinc-400 font-bold">0</span></div>
+                    <div class="flex justify-between text-xs uppercase tracking-tighter"><span class="text-zinc-500">Efficiency:</span><span id="stat-efficiency" class="text-yellow-500 font-bold">0%</span></div>
+                    <div class="prog-bar"><div id="efficiencyBar" class="prog-fill" style="width:0%"></div></div>
                 </div>
             </div>
 
-            <div class="md:col-span-2 bat-glass rounded-3xl p-6">
-                <div class="flex gap-2 mb-8">
-                    <input type="text" id="taskInput" placeholder="New objective..." 
-                        class="flex-1 bg-black/40 border border-white/5 p-4 rounded-xl focus:outline-none focus:border-yellow-500 transition-all text-sm">
-                    <button onclick="addTask()" class="bg-yellow-500 hover:bg-yellow-400 text-black px-8 font-black rounded-xl transition-all active:scale-95 text-xs uppercase">
+            <div class="bat-glass rounded-3xl p-6 space-y-3">
+                <h2 class="bat-font text-xl text-yellow-500 border-b border-white/10 pb-2">Today's Targets</h2>
+                <div id="todayTasks"><p class="text-zinc-600 text-xs">No missions today</p></div>
+            </div>
+
+            <div class="bat-glass rounded-3xl p-6">
+                <h2 class="bat-font text-xl text-yellow-500 border-b border-white/10 pb-2 mb-3">Activity Map</h2>
+                <div id="heatmap" class="flex flex-wrap gap-1"></div>
+                <div class="flex items-center gap-2 mt-3">
+                    <span class="text-[10px] text-zinc-600">Less</span>
+                    <div class="heatmap-cell"></div><div class="heatmap-cell" data-count="1"></div>
+                    <div class="heatmap-cell" data-count="2"></div><div class="heatmap-cell" data-count="3"></div>
+                    <div class="heatmap-cell" data-count="4"></div>
+                    <span class="text-[10px] text-zinc-600">More</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- RIGHT -->
+        <div class="md:col-span-2 space-y-6">
+
+            <div class="bat-glass rounded-3xl p-6">
+                <h2 class="bat-font text-xl text-yellow-500 border-b border-white/10 pb-3 mb-4">Deploy Mission</h2>
+                <div class="flex gap-2 mb-3">
+                    <input type="text" id="taskInput" placeholder="New objective..."
+                        class="flex-1 bg-black/40 border border-white/5 p-4 rounded-xl focus:outline-none focus:border-yellow-500 transition-all text-sm"
+                        onkeydown="if(event.key==='Enter') addTask()">
+                    <button onclick="addTask()"
+                        class="bg-yellow-500 hover:bg-yellow-400 text-black px-6 font-black rounded-xl transition-all active:scale-95 text-xs uppercase whitespace-nowrap">
                         Deploy
                     </button>
                 </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <select id="taskPriority" class="auth-input text-sm" style="padding:10px 14px;">
+                        <option value="low">🟢 Low Priority</option>
+                        <option value="med" selected>🟡 Medium Priority</option>
+                        <option value="high">🔴 High Priority</option>
+                    </select>
+                    <select id="taskCategory" class="auth-input text-sm" style="padding:10px 14px;">
+                        <option value="General">🦇 General</option>
+                        <option value="Combat">⚔️ Combat</option>
+                        <option value="Intel">🔍 Intel</option>
+                        <option value="Tech">💻 Tech</option>
+                        <option value="Health">💪 Health</option>
+                    </select>
+                </div>
+                <p id="loginPrompt" class="hidden text-center text-xs text-zinc-600 mt-3">
+                    <button onclick="openAuth('login')" class="text-yellow-500 hover:underline">
+                        Log in to sync missions to the cloud →
+                    </button>
+                </p>
+            </div>
 
-                <div id="taskList" class="space-y-3 max-h-[400px] overflow-y-auto pr-2 custom-scroll">
-                    </div>
+            <div class="bat-glass rounded-3xl p-6">
+                <div class="flex flex-wrap gap-2 mb-4">
+                    <input type="text" id="searchInput" class="search-input" placeholder="Search missions..."
+                        oninput="renderTasks()" style="flex:1;min-width:150px;">
+                    <button class="filter-pill active" id="filter-all"    onclick="setFilter('all')">All</button>
+                    <button class="filter-pill"        id="filter-active" onclick="setFilter('active')">Active</button>
+                    <button class="filter-pill"        id="filter-done"   onclick="setFilter('done')">Cleared</button>
+                    <button class="filter-pill"        id="filter-high"   onclick="setFilter('high')">🔴 High</button>
+                </div>
+                <div id="taskList"  class="space-y-3 max-h-[420px] overflow-y-auto pr-1"></div>
+                <div id="taskEmpty" class="py-12 text-center text-zinc-700 text-sm hidden">
+                    <div class="text-4xl mb-2">🦇</div>
+                    <p>No missions match your filters</p>
+                </div>
+            </div>
+
+            <div class="bat-glass rounded-3xl p-6">
+                <h2 class="bat-font text-xl text-yellow-500 border-b border-white/10 pb-2 mb-4">Achievements</h2>
+                <div id="achievementList" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
             </div>
         </div>
     </div>
+</div>
 
-    <script>
-        let xp = parseInt(localStorage.getItem('onyx_xp')) || 0;
-        let level = parseInt(localStorage.getItem('onyx_level')) || 1;
-        let tasks = JSON.parse(localStorage.getItem('onyx_tasks')) || [];
+<!-- ✅ ALL JS at the bottom, after DOM is ready -->
+<script>
+// ════════════════════════════════════════════════
+//  FIREBASE INIT  (firebase SDKs already loaded in <head>)
+// ════════════════════════════════════════════════
+firebase.initializeApp({
+    apiKey:            "AIzaSyDI3PN8RPQFmB9TPbnUZS9c1QZl4iYwhJs",
+    authDomain:        "bat-os-d18c9.firebaseapp.com",
+    projectId:         "bat-os-d18c9",
+    storageBucket:     "bat-os-d18c9.firebasestorage.app",
+    messagingSenderId: "18511511178",
+    appId:             "1:18511511178:web:9351ab4be582cf2312f773"
+});
 
-        const quotes = [
-            "\"I'm whatever Gotham needs me to be.\"",
-            "\"It's not who I am underneath, but what I do that defines me.\"",
-            "\"Everything's impossible until somebody does it.\"",
-            "\"The night is darkest just before the dawn.\""
-        ];
+const auth = firebase.auth();
+const db   = firebase.firestore();
 
-        function save() {
-            localStorage.setItem('onyx_xp', xp);
-            localStorage.setItem('onyx_level', level);
-            localStorage.setItem('onyx_tasks', JSON.stringify(tasks));
+// ════════════════════════════════════════════════
+//  CONSTANTS
+// ════════════════════════════════════════════════
+const quotes = [
+    '"I\'m whatever Gotham needs me to be."',
+    '"It\'s not who I am underneath, but what I do that defines me."',
+    '"Everything\'s impossible until somebody does it."',
+    '"The night is darkest just before the dawn."',
+    '"Why do we fall? So we can learn to pick ourselves up."',
+];
+const ranks = ["Street Vigilante","Gotham Guardian","Dark Knight","Justice Leader","Gotham's Legend"];
+const ACHIEVEMENTS = [
+    { id:'first',   icon:'🦇', title:'First Mission',   desc:'Complete your first task',       check: d => d.tasks.filter(t=>t.completed).length >= 1  },
+    { id:'five',    icon:'⚡', title:'Rapid Response',  desc:'Complete 5 tasks',                check: d => d.tasks.filter(t=>t.completed).length >= 5  },
+    { id:'ten',     icon:'🏆', title:'Dark Knight',     desc:'Complete 10 tasks',               check: d => d.tasks.filter(t=>t.completed).length >= 10 },
+    { id:'lvl3',    icon:'🌙', title:'Gotham Guardian', desc:'Reach Level 3',                   check: d => (d.level||1) >= 3  },
+    { id:'lvl5',    icon:'💎', title:'Justice Leader',  desc:'Reach Level 5',                   check: d => (d.level||1) >= 5  },
+    { id:'streak3', icon:'🔥', title:'On Fire',         desc:'Maintain a 3-day streak',         check: d => (d.streak||0) >= 3 },
+    { id:'high5',   icon:'⚔️', title:'Risk Taker',      desc:'Complete 5 high-priority tasks',  check: d => d.tasks.filter(t=>t.completed&&t.priority==='high').length >= 5 },
+    { id:'xp500',   icon:'💰', title:'XP Grinder',      desc:'Earn 500 total XP',               check: d => (d.totalXP||0) >= 500 },
+];
+
+// ════════════════════════════════════════════════
+//  STATE
+// ════════════════════════════════════════════════
+let currentUser  = null;
+let userData     = defaultData();
+let activeFilter = 'all';
+let unsubTasks   = null;
+
+function defaultData() {
+    return { xp:0, level:1, totalXP:0, tasks:[], streak:0, lastActive:null, activity:{} };
+}
+
+// ════════════════════════════════════════════════
+//  FIRESTORE HELPERS
+// ════════════════════════════════════════════════
+const uRef = () => db.collection('users').doc(currentUser.uid);
+const tRef = () => uRef().collection('tasks');
+
+async function loadProfile() {
+    try {
+        const snap = await uRef().get();
+        if (snap.exists) {
+            const d = snap.data();
+            userData.xp         = d.xp         || 0;
+            userData.level      = d.level       || 1;
+            userData.totalXP    = d.totalXP     || 0;
+            userData.streak     = d.streak      || 0;
+            userData.lastActive = d.lastActive  || null;
+            userData.activity   = d.activity    || {};
+        } else {
+            await uRef().set({ xp:0, level:1, totalXP:0, streak:0, lastActive:null, activity:{} });
+        }
+    } catch(e) { console.warn('loadProfile error:', e.message); }
+}
+
+async function saveProfile() {
+    if (!currentUser) return;
+    try {
+        await uRef().set({
+            xp:         userData.xp,
+            level:      userData.level,
+            totalXP:    userData.totalXP,
+            streak:     userData.streak,
+            lastActive: userData.lastActive,
+            activity:   userData.activity
+        }, { merge: true });
+    } catch(e) { console.warn('saveProfile error:', e.message); }
+}
+
+function subscribeToTasks() {
+    if (unsubTasks) unsubTasks();
+    // try ordered, fallback if index missing
+    const query = tRef().orderBy('createdTs', 'desc');
+    unsubTasks = query.onSnapshot(
+        snap => {
+            userData.tasks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
             render();
-        }
-
-        function addTask() {
-            const input = document.getElementById('taskInput');
-            if (!input.value.trim()) return;
-            tasks.push({ id: Date.now(), text: input.value, completed: false });
-            input.value = '';
-            save();
-        }
-
-        function toggleTask(id) {
-            tasks = tasks.map(t => {
-                if (t.id === id && !t.completed) {
-                    gainXP();
-                    return { ...t, completed: true };
-                }
-                return t;
+        },
+        () => {
+            // index not ready — use unordered fallback
+            unsubTasks = tRef().onSnapshot(snap => {
+                userData.tasks = snap.docs
+                    .map(d => ({ id: d.id, ...d.data() }))
+                    .sort((a,b) => (b.createdTs||0) - (a.createdTs||0));
+                render();
             });
-            save();
         }
+    );
+}
 
-        function deleteTask(id, e) {
-            e.stopPropagation();
-            tasks = tasks.filter(t => t.id !== id);
-            save();
-        }
+// Guest mode — localStorage only
+function loadGuest() {
+    const saved = JSON.parse(localStorage.getItem('bat_guest') || 'null');
+    userData = saved ? { ...defaultData(), ...saved } : defaultData();
+}
+function saveGuest() {
+    localStorage.setItem('bat_guest', JSON.stringify({
+        xp: userData.xp, level: userData.level, totalXP: userData.totalXP,
+        tasks: userData.tasks, streak: userData.streak,
+        lastActive: userData.lastActive, activity: userData.activity
+    }));
+}
 
-        function gainXP() {
-            xp += 35;
-            if (xp >= 100) {
-                level++;
-                xp = 0;
-                triggerLevelUp();
-            }
-        }
-
-        function triggerLevelUp() {
-            const modal = document.getElementById('levelModal');
-            modal.classList.remove('hidden');
-            setTimeout(() => modal.classList.add('hidden'), 2000);
-            document.getElementById('quote').innerText = quotes[Math.floor(Math.random() * quotes.length)];
-        }
-
-        function render() {
-            const list = document.getElementById('taskList');
-            list.innerHTML = '';
-            
-            tasks.forEach(t => {
-                const div = document.createElement('div');
-                div.className = `neon-border p-5 rounded-xl bat-glass flex justify-between items-center cursor-pointer transition-all ${t.completed ? 'opacity-30' : ''}`;
-                div.onclick = () => toggleTask(t.id);
-                div.innerHTML = `
-                    <div class="flex items-center gap-4 text-sm tracking-wide font-medium">
-                        <div class="w-2 h-2 rounded-full ${t.completed ? 'bg-yellow-500' : 'bg-zinc-700'}"></div>
-                        <span class="${t.completed ? 'line-through' : ''}">${t.text}</span>
-                    </div>
-                    <button onclick="deleteTask(${t.id}, event)" class="text-zinc-600 hover:text-red-500 font-bold text-xs uppercase tracking-widest">Abort</button>
-                `;
-                list.appendChild(div);
-            });
-
-            // Update Stats
-            const cleared = tasks.filter(t => t.completed).length;
-            document.getElementById('stat-total').innerText = tasks.length;
-            document.getElementById('stat-cleared').innerText = cleared;
-            document.getElementById('stat-efficiency').innerText = tasks.length ? Math.round((cleared/tasks.length)*100) + '%' : '0%';
-
-            // Update Circular XP
-            const circle = document.getElementById('xp-circle');
-            const offset = 219.9 - (xp / 100) * 219.9;
-            circle.style.strokeDashoffset = offset;
-            
-            document.getElementById('level-display').innerText = `L${level}`;
-            const ranks = ["Street Vigilante", "Gotham Guardian", "Dark Knight", "Justice Leader", "Gotham's Legend"];
-            document.getElementById('rank-text').innerText = ranks[Math.min(level - 1, ranks.length - 1)];
-        }
-
+// ════════════════════════════════════════════════
+//  AUTH STATE OBSERVER  ← this is the entry point
+// ════════════════════════════════════════════════
+auth.onAuthStateChanged(async user => {
+    if (user) {
+        currentUser = user;
+        userData    = defaultData();
+        await loadProfile();
+        subscribeToTasks();
+        updateAuthUI();
         render();
-    </script>
+    } else {
+        currentUser = null;
+        if (unsubTasks) { unsubTasks(); unsubTasks = null; }
+        loadGuest();
+        updateAuthUI();
+        render();
+    }
+    hideLoading();
+});
+
+// ════════════════════════════════════════════════
+//  AUTH HANDLERS
+// ════════════════════════════════════════════════
+function openAuth(tab = 'login') {
+    document.getElementById('authOverlay').classList.add('active');
+    switchTab(tab);
+}
+function closeAuth() {
+    document.getElementById('authOverlay').classList.remove('active');
+    clearErrors();
+}
+function switchTab(tab) {
+    document.getElementById('loginForm').classList.toggle('hidden',  tab !== 'login');
+    document.getElementById('signupForm').classList.toggle('hidden', tab !== 'signup');
+    document.getElementById('loginTab').classList.toggle('active',   tab === 'login');
+    document.getElementById('signupTab').classList.toggle('active',  tab === 'signup');
+    clearErrors();
+}
+function clearErrors() {
+    ['loginError','signupError'].forEach(id => {
+        const el = document.getElementById(id);
+        el.textContent = ''; el.classList.add('hidden');
+    });
+}
+function showErr(type, msg) {
+    const el = document.getElementById(type + 'Error');
+    el.textContent = msg; el.classList.remove('hidden');
+}
+function setLoading(id, on, label) {
+    const b = document.getElementById(id);
+    b.disabled    = on;
+    b.textContent = on ? 'LOADING...' : label;
+}
+
+async function handleLogin() {
+    const email = document.getElementById('loginEmail').value.trim();
+    const pass  = document.getElementById('loginPass').value;
+    if (!email || !pass) { showErr('login', 'Fill in all fields'); return; }
+    setLoading('loginBtn', true, 'INITIATE SEQUENCE');
+    try {
+        await auth.signInWithEmailAndPassword(email, pass);
+        closeAuth();
+        showToast('🦇', 'Welcome back, Guardian!');
+    } catch(e) {
+        showErr('login', friendlyErr(e.code));
+    } finally {
+        setLoading('loginBtn', false, 'INITIATE SEQUENCE');
+    }
+}
+
+async function handleSignup() {
+    const name  = document.getElementById('signupName').value.trim();
+    const email = document.getElementById('signupEmail').value.trim();
+    const pass  = document.getElementById('signupPass').value;
+    if (!name || !email || !pass) { showErr('signup', 'Fill in all fields'); return; }
+    if (pass.length < 6)          { showErr('signup', 'Password must be 6+ characters'); return; }
+    setLoading('signupBtn', true, 'BECOME VIGILANTE');
+    try {
+        const cred = await auth.createUserWithEmailAndPassword(email, pass);
+        await cred.user.updateProfile({ displayName: name });
+        closeAuth();
+        showToast('✅', `Welcome, ${name}! Gotham needs you.`);
+    } catch(e) {
+        showErr('signup', friendlyErr(e.code));
+    } finally {
+        setLoading('signupBtn', false, 'BECOME VIGILANTE');
+    }
+}
+
+async function handleGoogleLogin() {
+    try {
+        await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
+        closeAuth();
+        showToast('🦇', 'Google sign-in successful!');
+    } catch(e) {
+        showToast('❌', friendlyErr(e.code));
+    }
+}
+
+async function handleLogout() {
+    await auth.signOut();
+    toggleDropdown(true);
+    showToast('👋', 'Stay vigilant, Guardian.');
+}
+
+function friendlyErr(code) {
+    const map = {
+        'auth/user-not-found':         'No account found with this email.',
+        'auth/wrong-password':         'Incorrect password.',
+        'auth/invalid-credential':     'Invalid email or password.',
+        'auth/email-already-in-use':   'Email already registered. Try logging in.',
+        'auth/invalid-email':          'Invalid email address.',
+        'auth/weak-password':          'Password too weak (min 6 chars).',
+        'auth/popup-closed-by-user':   'Popup closed. Please try again.',
+        'auth/network-request-failed': 'Network error. Check your connection.',
+        'auth/too-many-requests':      'Too many attempts. Try again later.',
+    };
+    return map[code] || 'Something went wrong. Please try again.';
+}
+
+function updateAuthUI() {
+    const li = !!currentUser;
+    document.getElementById('authBtns').classList.toggle('hidden', li);
+    document.getElementById('userBadge').classList.toggle('hidden', !li);
+    document.getElementById('loginPrompt').classList.toggle('hidden', li);
+    if (li) {
+        const name    = currentUser.displayName || currentUser.email.split('@')[0];
+        const initial = name[0].toUpperCase();
+        document.getElementById('avatarBtn').textContent = initial;
+        document.getElementById('badgeName').textContent = name;
+        document.getElementById('ddName').textContent    = name;
+        document.getElementById('ddEmail').textContent   = currentUser.email;
+        document.getElementById('badgeRank').textContent = ranks[Math.min((userData.level||1)-1, ranks.length-1)];
+    }
+}
+
+function toggleDropdown(close = false) {
+    const dd = document.getElementById('avatarDropdown');
+    if (close) { dd.classList.remove('open'); return; }
+    dd.classList.toggle('open');
+}
+
+document.addEventListener('click', e => {
+    if (!document.getElementById('userBadge').contains(e.target)) toggleDropdown(true);
+    if (e.target === document.getElementById('authOverlay')) closeAuth();
+});
+
+// ════════════════════════════════════════════════
+//  TASK LOGIC
+// ════════════════════════════════════════════════
+async function addTask() {
+    const inp  = document.getElementById('taskInput');
+    const text = inp.value.trim();
+    if (!text) {
+        inp.classList.add('shake');
+        setTimeout(() => inp.classList.remove('shake'), 500);
+        return;
+    }
+    const task = {
+        text,
+        priority:  document.getElementById('taskPriority').value,
+        category:  document.getElementById('taskCategory').value,
+        completed: false,
+        createdAt: todayStr(),
+        createdTs: Date.now()
+    };
+    inp.value = '';
+    updateActivity();
+
+    if (currentUser) {
+        try { await tRef().add(task); }
+        catch(e) { showToast('❌', 'Failed to save. Check Firestore rules.'); return; }
+    } else {
+        userData.tasks.unshift({ id: Date.now(), ...task });
+        saveGuest(); render();
+    }
+    showToast('🦇', 'Mission deployed!');
+}
+
+async function toggleTask(id) {
+    if (currentUser) {
+        const ref  = tRef().doc(id);
+        const snap = await ref.get();
+        if (!snap.exists || snap.data().completed) return;
+        gainXP(); updateActivity();
+        await ref.update({ completed: true, completedAt: todayStr() });
+        await saveProfile();
+    } else {
+        userData.tasks = userData.tasks.map(t => {
+            if (t.id === id && !t.completed) { gainXP(); updateActivity(); return { ...t, completed: true }; }
+            return t;
+        });
+        saveGuest(); render();
+    }
+    showToast('✅', 'Mission cleared! +35 XP');
+}
+
+async function deleteTask(id, e) {
+    e.stopPropagation();
+    if (currentUser) {
+        await tRef().doc(id).delete();
+    } else {
+        userData.tasks = userData.tasks.filter(t => t.id !== id);
+        saveGuest(); render();
+    }
+}
+
+function gainXP() {
+    userData.xp      = (userData.xp || 0) + 35;
+    userData.totalXP = (userData.totalXP || 0) + 35;
+    if (userData.xp >= 100) {
+        userData.level = (userData.level || 1) + 1;
+        userData.xp   -= 100;
+        triggerLevelUp(userData.level);
+    }
+}
+
+function triggerLevelUp(lvl) {
+    const modal = document.getElementById('levelModal');
+    document.getElementById('levelUpRank').textContent = ranks[Math.min(lvl-1, ranks.length-1)];
+    modal.classList.remove('hidden');
+    setTimeout(() => modal.classList.add('hidden'), 2500);
+    document.getElementById('quote').textContent = quotes[Math.floor(Math.random() * quotes.length)];
+    if (currentUser) document.getElementById('badgeRank').textContent = ranks[Math.min(lvl-1, ranks.length-1)];
+}
+
+function updateActivity() {
+    const t = todayStr(), y = yesterdayStr();
+    userData.activity        = userData.activity || {};
+    userData.activity[t]     = (userData.activity[t] || 0) + 1;
+    if      (userData.lastActive === y) userData.streak = (userData.streak || 0) + 1;
+    else if (userData.lastActive !== t) userData.streak = 1;
+    userData.lastActive = t;
+}
+
+function todayStr()     { return new Date().toISOString().split('T')[0]; }
+function yesterdayStr() { return new Date(Date.now() - 86400000).toISOString().split('T')[0]; }
+
+// ════════════════════════════════════════════════
+//  FILTER
+// ════════════════════════════════════════════════
+function setFilter(f) {
+    activeFilter = f;
+    ['all','active','done','high'].forEach(x =>
+        document.getElementById('filter-' + x).classList.toggle('active', x === f)
+    );
+    renderTasks();
+}
+
+// ════════════════════════════════════════════════
+//  RENDER
+// ════════════════════════════════════════════════
+function render() {
+    const xp  = userData.xp    || 0;
+    const lvl = userData.level || 1;
+
+    document.getElementById('xp-circle').style.strokeDashoffset = 219.9 - (xp / 100) * 219.9;
+    document.getElementById('level-display').textContent  = `L${lvl}`;
+    document.getElementById('xpBar').style.width          = xp + '%';
+    document.getElementById('xpNum').textContent          = xp;
+    document.getElementById('totalXPDisplay').textContent = userData.totalXP || 0;
+    document.getElementById('rank-text').textContent      = ranks[Math.min(lvl-1, ranks.length-1)];
+    document.getElementById('streakCount').textContent    = userData.streak || 0;
+
+    const cleared = userData.tasks.filter(t =>  t.completed).length;
+    const pending = userData.tasks.filter(t => !t.completed).length;
+    const eff     = userData.tasks.length ? Math.round((cleared / userData.tasks.length) * 100) : 0;
+
+    document.getElementById('stat-total').textContent      = userData.tasks.length;
+    document.getElementById('stat-cleared').textContent    = cleared;
+    document.getElementById('stat-pending').textContent    = pending;
+    document.getElementById('stat-efficiency').textContent = eff + '%';
+    document.getElementById('efficiencyBar').style.width   = eff + '%';
+
+    renderTasks();
+    renderTodayTasks();
+    renderAchievements();
+    renderHeatmap();
+}
+
+function renderTasks() {
+    const q    = (document.getElementById('searchInput')?.value || '').toLowerCase();
+    const list = userData.tasks.filter(t => {
+        if (q && !t.text.toLowerCase().includes(q)) return false;
+        if (activeFilter === 'active') return !t.completed;
+        if (activeFilter === 'done')   return  t.completed;
+        if (activeFilter === 'high')   return  t.priority === 'high';
+        return true;
+    });
+
+    const el    = document.getElementById('taskList');
+    const empty = document.getElementById('taskEmpty');
+    el.innerHTML = '';
+
+    if (!list.length) {
+        el.classList.add('hidden'); empty.classList.remove('hidden'); return;
+    }
+    el.classList.remove('hidden'); empty.classList.add('hidden');
+
+    list.forEach(t => {
+        const div = document.createElement('div');
+        div.className = `task-item neon-border p-4 rounded-xl bat-glass flex justify-between items-center cursor-pointer transition-all${t.completed ? ' opacity-30' : ''}`;
+        div.onclick = () => toggleTask(t.id);
+        const pc = t.priority === 'high' ? 'priority-high' : t.priority === 'med' ? 'priority-med' : 'priority-low';
+        const pl = t.priority === 'high' ? '🔴 HIGH'       : t.priority === 'med' ? '🟡 MED'       : '🟢 LOW';
+        div.innerHTML = `
+            <div class="flex items-center gap-3 flex-1 min-w-0">
+                <div class="w-2 h-2 rounded-full flex-shrink-0 ${t.completed ? 'bg-yellow-500' : 'bg-zinc-700'}"></div>
+                <div class="min-w-0">
+                    <div class="text-sm font-medium truncate ${t.completed ? 'line-through text-zinc-500' : 'text-white'}">${t.text}</div>
+                    <div class="flex items-center gap-2 mt-1">
+                        <span class="priority-badge ${pc}">${pl}</span>
+                        <span class="cat-badge">${t.category || 'General'}</span>
+                        ${t.createdAt ? `<span class="text-[10px] text-zinc-700">${t.createdAt}</span>` : ''}
+                    </div>
+                </div>
+            </div>
+            <button onclick="deleteTask('${t.id}', event)"
+                class="text-zinc-600 hover:text-red-500 font-bold text-xs ml-2 flex-shrink-0 transition-colors">✕</button>
+        `;
+        el.appendChild(div);
+    });
+}
+
+function renderTodayTasks() {
+    const t    = todayStr();
+    const list = userData.tasks.filter(x => x.createdAt === t && !x.completed);
+    const el   = document.getElementById('todayTasks');
+    if (!list.length) { el.innerHTML = '<p class="text-zinc-600 text-xs">No active missions today</p>'; return; }
+    el.innerHTML = list.slice(0, 4).map(t => `
+        <div class="flex items-center gap-2 text-xs">
+            <div class="w-1.5 h-1.5 rounded-full flex-shrink-0
+                ${t.priority==='high' ? 'bg-red-500' : t.priority==='med' ? 'bg-yellow-500' : 'bg-green-500'}"></div>
+            <span class="text-zinc-300 truncate">${t.text}</span>
+        </div>`).join('');
+}
+
+function renderAchievements() {
+    const el = document.getElementById('achievementList');
+    el.innerHTML = '';
+    ACHIEVEMENTS.forEach(a => {
+        const u   = a.check(userData);
+        const div = document.createElement('div');
+        div.className = 'achievement' + (u ? '' : ' locked');
+        div.innerHTML = `
+            <div style="font-size:22px">${a.icon}</div>
+            <div>
+                <div class="text-xs font-bold ${u ? 'text-yellow-400' : 'text-zinc-500'}">${a.title}</div>
+                <div class="text-[10px] text-zinc-600">${a.desc}</div>
+            </div>
+            ${u ? '<div class="ml-auto text-[10px] text-green-500 font-bold">UNLOCKED</div>' : ''}
+        `;
+        el.appendChild(div);
+    });
+}
+
+function renderHeatmap() {
+    const el  = document.getElementById('heatmap');
+    el.innerHTML = '';
+    const now = new Date();
+    for (let i = 41; i >= 0; i--) {
+        const d    = new Date(now); d.setDate(d.getDate() - i);
+        const key  = d.toISOString().split('T')[0];
+        const cnt  = Math.min((userData.activity || {})[key] || 0, 4);
+        const cell = document.createElement('div');
+        cell.className = 'heatmap-cell';
+        if (cnt) cell.setAttribute('data-count', cnt);
+        cell.title = `${key}: ${cnt} actions`;
+        el.appendChild(cell);
+    }
+}
+
+// ════════════════════════════════════════════════
+//  TOAST
+// ════════════════════════════════════════════════
+let toastTimer;
+function showToast(icon, msg) {
+    clearTimeout(toastTimer);
+    document.getElementById('toastIcon').textContent = icon;
+    document.getElementById('toastMsg').textContent  = msg;
+    const t = document.getElementById('toast');
+    t.classList.add('show');
+    toastTimer = setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+// ════════════════════════════════════════════════
+//  LOADING SCREEN
+// ════════════════════════════════════════════════
+function hideLoading() {
+    const el = document.getElementById('loadingScreen');
+    el.classList.add('fade');
+    setTimeout(() => el.style.display = 'none', 500);
+}
+// Safety fallback if Firebase takes too long
+setTimeout(hideLoading, 5000);
+</script>
 </body>
 </html>
